@@ -505,6 +505,31 @@ async function run() {
       'Must NOT set Access-Control-Allow-Origin for non-loopback origin',
     );
 
+    // Security 2b: Cross-port loopback Origin must NOT get ACAO on /ui.html or /api/*
+    const otherPort = port === 3000 ? 3001 : 3000;
+    const crossPortUiRes = await rawHttpRequest({
+      port,
+      reqPath: '/ui.html',
+      headers: { Host: `127.0.0.1:${port}`, Origin: `http://localhost:${otherPort}` },
+    });
+    assert.equal(
+      crossPortUiRes.headers['access-control-allow-origin'],
+      undefined,
+      'Must NOT set Access-Control-Allow-Origin for cross-port loopback origin on /ui.html',
+    );
+
+    const crossPortOptionsRes = await rawHttpRequest({
+      port,
+      method: 'OPTIONS',
+      reqPath: '/api/state',
+      headers: { Host: `127.0.0.1:${port}`, Origin: `http://127.0.0.1:${otherPort}` },
+    });
+    assert.equal(
+      crossPortOptionsRes.status,
+      403,
+      'Cross-port loopback OPTIONS preflight must be rejected with 403',
+    );
+
     // Security 3: Token enforcement on /api/* while /ui.html allows Antigravity loopback load
     const unauthApi = await fetch(
       `${baseUrl}/api/load?path=${encodeURIComponent(docxPath)}`,

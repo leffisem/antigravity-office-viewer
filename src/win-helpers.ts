@@ -734,7 +734,9 @@ export function convertDocToDocx(
         $word = New-Object -ComObject Word.Application
         $word.Visible = $false
         $word.DisplayAlerts = 0
-        $doc = $word.Documents.Open($src, $false, $true)
+        try { $word.AutomationSecurity = 3 } catch {}
+        try { $word.Options.ConfirmConversions = $false } catch {}
+        $doc = $word.Documents.Open($src, $false, $true, $false)
         $doc.SaveAs2($dst, 16)
       } finally {
         if ($doc -ne $null) {

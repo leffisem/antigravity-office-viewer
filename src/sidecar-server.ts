@@ -163,19 +163,34 @@ function safeTokenEquals(a: string, b: string): boolean {
 
 function isAllowedHostHeader(
   hostHeader: string | undefined,
-  _activePort: number,
+  activePort: number,
 ): boolean {
   if (!hostHeader) return false;
-  return /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(hostHeader.trim());
+  const trimmed = hostHeader.trim();
+  const match = /^(127\.0\.0\.1|localhost|\[::1\])(?::(\d+))?$/i.exec(trimmed);
+  if (!match) return false;
+  if (match[2] !== undefined && activePort > 0 && Number(match[2]) !== activePort) {
+    return false;
+  }
+  return true;
 }
 
 function isAllowedLoopbackOrigin(
   originHeader: string,
-  _activePort: number,
+  activePort: number,
 ): boolean {
-  return /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(
-    originHeader.trim(),
+  const trimmed = originHeader.trim();
+  const match = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::(\d+))?$/i.exec(
+    trimmed,
   );
+  if (!match) return false;
+  const originPort =
+    match[2] !== undefined
+      ? Number(match[2])
+      : trimmed.toLowerCase().startsWith('https://')
+        ? 443
+        : 80;
+  return activePort > 0 && originPort === activePort;
 }
 
 function getKindForExt(ext: string): 'word' | 'excel' | 'ppt' {
@@ -519,11 +534,18 @@ async function main(): Promise<void> {
       return;
     }
 
-    // Strict loopback-only CORS (omit for same-origin requests)
+    const urlObj = new URL(
+      req.url || '/',
+      `http://${BIND_HOST}:${listeningPort}`,
+    );
+    const pathname = urlObj.pathname;
+
+    // Strict same-port loopback-only CORS (never emit ACAO for /ui.html or / which embed the Sidecar token)
     const origin =
       typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    const isUiShellRoute = pathname === '/' || pathname === '/ui.html';
     if (origin) {
-      if (isAllowedLoopbackOrigin(origin, listeningPort)) {
+      if (!isUiShellRoute && isAllowedLoopbackOrigin(origin, listeningPort)) {
         res.setHeader('Access-Control-Allow-Origin', origin);
         res.setHeader('Vary', 'Origin');
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -542,12 +564,6 @@ async function main(): Promise<void> {
       res.end();
       return;
     }
-
-    const urlObj = new URL(
-      req.url || '/',
-      `http://${BIND_HOST}:${listeningPort}`,
-    );
-    const pathname = urlObj.pathname;
 
     try {
       if (req.method === 'GET' && pathname === '/healthz') {
