@@ -163,21 +163,25 @@ function safeTokenEquals(a: string, b: string): boolean {
 
 function isAllowedHostHeader(
   hostHeader: string | undefined,
-  activePort: number,
+  _activePort: number,
 ): boolean {
   if (!hostHeader) return false;
-  const trimmed = hostHeader.trim();
-  const match = /^(127\.0\.0\.1|localhost|\[::1\])(?::(\d+))?$/i.exec(trimmed);
-  if (!match) return false;
-  if (match[2] !== undefined && activePort > 0 && Number(match[2]) !== activePort) {
-    return false;
-  }
-  return true;
+  return /^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(hostHeader.trim());
+}
+
+function extractPortFromHost(hostHeader: string | undefined): number | null {
+  if (!hostHeader) return null;
+  const match = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::(\d+))?$/i.exec(
+    hostHeader.trim(),
+  );
+  if (!match) return null;
+  return match[1] !== undefined ? Number(match[1]) : 80;
 }
 
 function isAllowedLoopbackOrigin(
   originHeader: string,
   activePort: number,
+  hostHeader?: string,
 ): boolean {
   const trimmed = originHeader.trim();
   const match = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::(\d+))?$/i.exec(
@@ -190,7 +194,11 @@ function isAllowedLoopbackOrigin(
       : trimmed.toLowerCase().startsWith('https://')
         ? 443
         : 80;
-  return activePort > 0 && originPort === activePort;
+  const hostPort = extractPortFromHost(hostHeader);
+  return (
+    (activePort > 0 && originPort === activePort) ||
+    (hostPort !== null && originPort === hostPort)
+  );
 }
 
 function getKindForExt(ext: string): 'word' | 'excel' | 'ppt' {
@@ -545,7 +553,10 @@ async function main(): Promise<void> {
       typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
     const isUiShellRoute = pathname === '/' || pathname === '/ui.html';
     if (origin) {
-      if (!isUiShellRoute && isAllowedLoopbackOrigin(origin, listeningPort)) {
+      if (
+        !isUiShellRoute &&
+        isAllowedLoopbackOrigin(origin, listeningPort, req.headers.host)
+      ) {
         res.setHeader('Access-Control-Allow-Origin', origin);
         res.setHeader('Vary', 'Origin');
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
