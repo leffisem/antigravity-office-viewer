@@ -12,6 +12,18 @@
         },
         "office_read": {
           "eager": true
+        },
+        "office_write_docx": {
+          "eager": true
+        },
+        "office_edit_docx": {
+          "eager": true
+        },
+        "office_write_xlsx": {
+          "eager": true
+        },
+        "office_edit_xlsx": {
+          "eager": true
         }
       }
     }
